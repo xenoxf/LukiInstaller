@@ -4,11 +4,12 @@ mod commands;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
+use std::thread;
+use file_icon_provider::get_file_icon;
 
 struct StartupFile(Mutex<Option<String>>);
 
-#[tauri::command]
-fn get_startup_file(state: tauri::State<StartupFile>) -> Option<String> {
+fn get_startup_file(state: &StartupFile) -> Option<String> {
     state.0.lock().unwrap().clone()
 }
 
@@ -17,6 +18,43 @@ fn get_type_bin(dir: &str) -> Option<String> {
         .extension()
         .and_then(|ext| ext.to_str())
         .map(|s| s.to_lowercase())
+}
+
+#[tauri::command]
+fn get_meta(state: tauri::State<StartupFile>) -> Result<(String, Vec<u8>), String> {
+    let dir = state
+        .0
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "no hay archivo de inicio".to_string())?;
+
+    // El nombre se puede calcular en otro hilo; el icono en Linux debe
+    // calcularse en el hilo principal por GTK.
+    let dir_for_name = dir.clone();
+    let handle_name = thread::spawn(move || get_name_of_file(&dir_for_name));
+
+    let icon = get_icon_of_file(&dir)
+        .ok_or_else(|| "no se pudo obtener el icono".to_string())?;
+
+    let name = handle_name
+        .join()
+        .map_err(|_| "el hilo del nombre entró en pánico".to_string())?
+        .ok_or_else(|| "no se pudo obtener el nombre".to_string())?;
+
+    Ok((name, icon))
+}
+
+fn get_icon_of_file(dir: &str) -> Option<Vec<u8>> {
+    let icon = get_file_icon(Path::new(dir), 32).ok()?;
+    Some(icon.pixels)
+}
+
+fn get_name_of_file(dir: &str) -> Option<String> {
+    Path::new(dir)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string())
 }
 
 #[tauri::command]
@@ -88,7 +126,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(StartupFile(Mutex::new(startup_file)))
-        .invoke_handler(tauri::generate_handler![orquest, get_startup_file])
+        .invoke_handler(tauri::generate_handler![
+            orquest,
+            get_meta
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
