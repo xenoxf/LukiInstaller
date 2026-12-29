@@ -22,15 +22,9 @@ fn get_type_bin(dir: &str) -> Option<String> {
 
 #[tauri::command]
 fn get_meta(state: tauri::State<StartupFile>) -> Result<(String, Vec<u8>), String> {
-    let dir = state
-        .0
-        .lock()
-        .unwrap()
-        .clone()
+    let dir = get_startup_file(&state)
         .ok_or_else(|| "no hay archivo de inicio".to_string())?;
 
-    // El nombre se puede calcular en otro hilo; el icono en Linux debe
-    // calcularse en el hilo principal por GTK.
     let dir_for_name = dir.clone();
     let handle_name = thread::spawn(move || get_name_of_file(&dir_for_name));
 
@@ -59,11 +53,7 @@ fn get_name_of_file(dir: &str) -> Option<String> {
 
 #[tauri::command]
 fn orquest(state: tauri::State<StartupFile>) -> Result<String, String> {
-    let dir = state
-        .0
-        .lock()
-        .unwrap()
-        .clone()
+    let dir = get_startup_file(&state)
         .ok_or_else(|| "no hay archivo de inicio".to_string())?;
 
     let type_bin = get_type_bin(&dir)
