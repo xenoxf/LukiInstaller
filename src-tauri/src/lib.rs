@@ -2,12 +2,22 @@ mod installer;
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter};
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+const INSTALL_EVENT: &str = "install-output";
 
 #[derive(Serialize)]
 struct InstallResult {
     output: String,
+}
+
+#[derive(Clone, Serialize)]
+struct InstallLine {
+    line: String,
+    /// One of `stdout`, `stderr` or `system`.
+    stream: String,
 }
 
 #[tauri::command]
@@ -47,7 +57,7 @@ impl Drop for InstallGuard {
 }
 
 #[tauri::command]
-async fn install_file(path: String) -> Result<InstallResult, String> {
+async fn install_file(app: AppHandle, path: String) -> Result<InstallResult, String> {
     if INSTALLING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -56,7 +66,27 @@ async fn install_file(path: String) -> Result<InstallResult, String> {
     }
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = InstallGuard;
-        installer::install(&path).map(|output| InstallResult { output })
+        let file_name = std::path::Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.clone());
+        let _ = app.emit(
+            INSTALL_EVENT,
+            InstallLine {
+                line: format!("Iniciando instalación de {file_name}..."),
+                stream: "system".into(),
+            },
+        );
+        installer::install(&path, &mut |line, is_stderr| {
+            let _ = app.emit(
+                INSTALL_EVENT,
+                InstallLine {
+                    line: line.to_string(),
+                    stream: if is_stderr { "stderr" } else { "stdout" }.into(),
+                },
+            );
+        })
+        .map(|output| InstallResult { output })
     })
     .await
     .map_err(|e| e.to_string())?

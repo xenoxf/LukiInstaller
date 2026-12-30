@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "LukiInstaller",
-        "width": 680,
-        "height": 500,
+        "width": 560,
+        "height": 360,
         "minWidth": 420,
-        "minHeight": 360
+        "minHeight": 320
       }
     ],
     "security": {
