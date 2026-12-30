@@ -1,14 +1,15 @@
 {
   "name": "lukiinstaller",
   "version": "0.1.0",
-  "description": "",
+  "description": "Instalador gr\u00e1fico de paquetes para Linux",
   "type": "module",
   "scripts": {
     "start": "vite",
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc --noEmit && vite build",
     "serve": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check": "tsc --noEmit && vite build"
   },
   "license": "MIT",
   "dependencies": {

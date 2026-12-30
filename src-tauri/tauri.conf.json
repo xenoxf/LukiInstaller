@@ -1,20 +1,22 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "lukiinstaller",
+  "productName": "LukiInstaller",
   "version": "0.1.0",
   "identifier": "com.xenooxf.lukiinstaller",
   "build": {
-    "beforeDevCommand": "bun run dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "bun run build",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
-        "title": "lukiinstaller",
-        "width": 250,
-        "height": 300
+        "title": "LukiInstaller",
+        "width": 680,
+        "height": 500,
+        "minWidth": 420,
+        "minHeight": 360
       }
     ],
     "security": {
@@ -23,13 +25,79 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "deb",
+      "appimage"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ]
+      "icons/128x128@2x.png"
+    ],
+    "category": "Utility",
+    "shortDescription": "Instalador de paquetes y aplicaciones para Linux",
+    "fileAssociations": [
+      {
+        "ext": [
+          "deb"
+        ],
+        "name": "Paquete Debian",
+        "mimeType": "application/vnd.debian.binary-package"
+      },
+      {
+        "ext": [
+          "rpm"
+        ],
+        "name": "Paquete RPM",
+        "mimeType": "application/x-rpm"
+      },
+      {
+        "ext": [
+          "flatpak"
+        ],
+        "name": "Paquete Flatpak",
+        "mimeType": "application/vnd.flatpak"
+      },
+      {
+        "ext": [
+          "flatpakref"
+        ],
+        "name": "Referencia Flatpak",
+        "mimeType": "application/vnd.flatpak.ref"
+      },
+      {
+        "ext": [
+          "AppImage"
+        ],
+        "name": "AppImage",
+        "mimeType": "application/vnd.appimage"
+      },
+      {
+        "ext": [
+          "bin"
+        ],
+        "name": "Ejecutable",
+        "mimeType": "application/x-executable"
+      },
+      {
+        "ext": [
+          "run"
+        ],
+        "name": "Instalador",
+        "mimeType": "application/x-shellscript"
+      },
+      {
+        "ext": [
+          "sh"
+        ],
+        "name": "Script",
+        "mimeType": "text/x-shellscript"
+      }
+    ],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "../packaging/lukiinstaller.desktop.hbs"
+      }
+    }
   }
 }

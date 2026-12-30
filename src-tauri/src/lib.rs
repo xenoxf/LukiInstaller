@@ -1,125 +1,53 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-mod commands;
+mod installer;
 
-use std::path::Path;
-use std::process::Command;
-use std::sync::Mutex;
-use std::thread;
-use file_icon_provider::get_file_icon;
+use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-struct StartupFile(Mutex<Option<String>>);
+static INSTALLING: AtomicBool = AtomicBool::new(false);
 
-fn get_startup_file(state: &StartupFile) -> Option<String> {
-    state.0.lock().unwrap().clone()
-}
-
-fn get_type_bin(dir: &str) -> Option<String> {
-    Path::new(dir)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(|s| s.to_lowercase())
+#[derive(Serialize)]
+struct InstallResult {
+    output: String,
 }
 
 #[tauri::command]
-fn get_meta(state: tauri::State<StartupFile>) -> Result<(String, Vec<u8>), String> {
-    let dir = get_startup_file(&state)
-        .ok_or_else(|| "no hay archivo de inicio".to_string())?;
-
-    let dir_for_name = dir.clone();
-    let handle_name = thread::spawn(move || get_name_of_file(&dir_for_name));
-
-    let icon = get_icon_of_file(&dir)
-        .ok_or_else(|| "no se pudo obtener el icono".to_string())?;
-
-    let name = handle_name
-        .join()
-        .map_err(|_| "el hilo del nombre entró en pánico".to_string())?
-        .ok_or_else(|| "no se pudo obtener el nombre".to_string())?;
-
-    Ok((name, icon))
-}
-
-fn get_icon_of_file(dir: &str) -> Option<Vec<u8>> {
-    let icon = get_file_icon(Path::new(dir), 32).ok()?;
-    Some(icon.pixels)
-}
-
-fn get_name_of_file(dir: &str) -> Option<String> {
-    Path::new(dir)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|s| s.to_string())
+fn startup_file() -> Option<String> {
+    std::env::args_os().skip(1).find(|arg| {
+        !arg.to_string_lossy().starts_with('-') && std::path::Path::new(arg).is_file()
+    }).map(|arg| arg.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
-fn orquest(state: tauri::State<StartupFile>) -> Result<String, String> {
-    let dir = get_startup_file(&state)
-        .ok_or_else(|| "no hay archivo de inicio".to_string())?;
-
-    let type_bin = get_type_bin(&dir)
-        .ok_or_else(|| format!("no se pudo determinar el tipo de: {dir}"))?;
-
-    match type_bin.as_str() {
-        "deb" => deb_bin(&dir),
-        "appimage" => apg_bin(&dir),
-        otro => Err(format!("tipo de binario no soportado: {otro}")),
-    }
+async fn choose_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(installer::choose_file)
+        .await.map_err(|e| e.to_string())?
 }
 
-fn deb_bin(dir: &str) -> Result<String, String> {
-    let pass = Command::new("pkexec")
-        .arg("apt")
-        .arg("install")
-        .arg("-y")
-        .arg(dir)
-        .output()
-        .map_err(|e| format!("no se pudo ejecutar pkexec: {e}"))?;
-
-    let stdout = String::from_utf8_lossy(&pass.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&pass.stderr).into_owned();
-
-    if pass.status.success() {
-        Ok(stdout)
-    } else {
-        Err(format!("apt falló (código {:?}):\n{stderr}", pass.status.code()))
-    }
+#[tauri::command]
+async fn inspect_file(path: String) -> Result<installer::Package, String> {
+    tauri::async_runtime::spawn_blocking(move || installer::inspect(&path))
+        .await.map_err(|e| e.to_string())?
 }
 
-fn apg_bin(dir: &str) -> Result<String, String> {
-    let pass = Command::new("chmod")
-        .arg("+x")
-        .arg(dir)
-        .output()
-        .map_err(|e| format!("no se pudo ejecutar chmod: {e}"))?;
-
-    let stdout = String::from_utf8_lossy(&pass.stdout).into_owned();
-    let stderr = String::from_utf8_lossy(&pass.stderr).into_owned();
-
-    if pass.status.success() {
-        Ok(stdout)
-    } else {
-        Err(format!("chmod falló (código {:?}):\n{stderr}", pass.status.code()))
-    }
+struct InstallGuard;
+impl Drop for InstallGuard {
+    fn drop(&mut self) { INSTALLING.store(false, Ordering::Release); }
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[tauri::command]
+async fn install_file(path: String) -> Result<InstallResult, String> {
+    if INSTALLING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        return Err("Ya hay una operación en curso.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = InstallGuard;
+        installer::install(&path).map(|output| InstallResult { output })
+    }).await.map_err(|e| e.to_string())?
+}
+
 pub fn run() {
-    let args: Vec<String> = std::env::args().collect();
-    let startup_file = if args.len() > 1 {
-        let file_path = args[1].clone();
-        println!("Archivo recibido: {}", file_path);
-        Some(file_path)
-    } else {
-        None
-    };
-
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .manage(StartupFile(Mutex::new(startup_file)))
-        .invoke_handler(tauri::generate_handler![
-            orquest,
-            get_meta
-        ])
+        .invoke_handler(tauri::generate_handler![startup_file, choose_file, inspect_file, install_file])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .expect("No se pudo iniciar LukiInstaller");
 }
