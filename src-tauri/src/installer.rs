@@ -1108,29 +1108,20 @@ pub fn inspect(path: &str) -> Result<Package, String> {
 }
 
 pub fn choose_file() -> Result<Option<String>, String> {
-    let mut cmd = if executable("zenity") {
-        let mut c = Command::new("zenity");
-        c.args(["--file-selection", "--title=Seleccionar paquete para LukiInstaller",
-            "--file-filter=Paquetes y ejecutables | *.deb *.rpm *.flatpak *.flatpakref *.AppImage *.appimage *.bin *.run *.sh *.x86_64 *.aarch64",
-            "--file-filter=Todos los archivos | *"]);
-        c
-    } else if executable("kdialog") {
-        let mut c = Command::new("kdialog");
-        c.args(["--getopenfilename", ".", "*.deb *.rpm *.flatpak *.flatpakref *.AppImage *.appimage *.bin *.run *.sh|Paquetes y ejecutables"]);
-        c
-    } else {
-        return Err("Instala Zenity o KDialog para seleccionar archivos.".into());
-    };
-    let out = cmd
-        .output()
-        .map_err(|e| format!("No se pudo abrir el selector: {e}"))?;
-    if !out.status.success() {
-        return Ok(None);
-    }
-    let path = String::from_utf8_lossy(&out.stdout)
-        .trim_end_matches(['\n', '\r'])
-        .to_string();
-    Ok(if path.is_empty() { None } else { Some(path) })
+    let file = rfd::FileDialog::new()
+        .set_title("Seleccionar paquete para LukiInstaller")
+        .add_filter(
+            "Paquetes y ejecutables",
+            &[
+                "deb", "rpm", "flatpak", "flatpakref",
+                "AppImage", "appimage", "bin", "run",
+                "sh", "x86_64", "aarch64",
+            ],
+        )
+        .add_filter("Todos los archivos", &["*"])
+        .pick_file();
+
+    Ok(file.map(|path| path.to_string_lossy().into_owned()))
 }
 
 fn run_capture(mut command: Command) -> Result<String, String> {
