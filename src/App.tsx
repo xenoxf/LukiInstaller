@@ -32,7 +32,8 @@ function App() {
   const [pkg, setPkg] = createSignal<Package>();
   const [status, setStatus] = createSignal<Status>("idle");
   const [message, setMessage] = createSignal("");
-  const [tab, setTab] = createSignal<"details" | "log">("details");
+  const [tab, setTab] = createSignal<"details" | "contents" | "log">("details");
+  const [contents, setContents] = createSignal("");
   const [confirmRun, setConfirmRun] = createSignal(false);
   const [loading, setLoading] = createSignal(false);
   const [dragging, setDragging] = createSignal(false);
@@ -40,7 +41,7 @@ function App() {
   async function openFile(path: string) {
     if (status() === "working") return;
     const id = ++request;
-    setLoading(true); setMessage(""); setStatus("idle"); setTab("details");
+    setLoading(true); setMessage(""); setContents(""); setStatus("idle"); setTab("details");
     try {
       const result = await invoke<Package>("inspect_file", { path });
       if (id === request) setPkg(result);
@@ -54,6 +55,19 @@ function App() {
       const path = await invoke<string | null>("choose_file");
       if (path) await openFile(path);
     } catch (e) { setMessage(String(e)); setStatus("error"); }
+  }
+  async function showContents() {
+    const item = pkg();
+    if (!item) return;
+    setTab("contents");
+    if (contents()) return;
+    setContents("Cargando lista de archivos…");
+    try {
+      const result = await invoke<string>("package_contents", { path: item.path });
+      if (pkg()?.path === item.path) setContents(result || "El paquete no contiene archivos.");
+    } catch (e) {
+      if (pkg()?.path === item.path) setContents(String(e));
+    }
   }
   async function install() {
     const item = pkg();
@@ -101,10 +115,13 @@ function App() {
         </div>
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected={tab() === "details"} classList={{ active: tab() === "details" }} onClick={() => setTab("details")}>Detalles</button>
+          <Show when={item().format === "DEB" || item().format === "RPM"}>
+            <button role="tab" aria-selected={tab() === "contents"} classList={{ active: tab() === "contents" }} onClick={() => void showContents()}>Archivos</button>
+          </Show>
           <button role="tab" aria-selected={tab() === "log"} classList={{ active: tab() === "log" }} onClick={() => setTab("log")}>Registro</button>
         </div>
         <Show when={tab() === "details"} fallback={<div class="log-panel" aria-live="polite">
-          <pre>{message() || "Todavía no hay operaciones."}</pre>
+          <pre>{tab() === "contents" ? contents() : message() || "Todavía no hay operaciones."}</pre>
         </div>}>
           <div class="details" role="tabpanel">
             <Show when={item().description}><p class="description">{item().description}</p></Show>

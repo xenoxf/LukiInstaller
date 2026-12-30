@@ -15,7 +15,7 @@ Instalador gráfico de paquetes para Linux, desarrollado con Tauri 2, Solid y Ru
 
 Para elegir archivos desde la ventana se necesita Zenity o KDialog. También se puede abrir un archivo desde la línea de comandos con `lukiinstaller /ruta/al/archivo.deb`.
 
-Los paquetes DEB y RPM utilizan los lanzadores incluidos por sus propios paquetes. Las aplicaciones portátiles reciben un icono genérico. Un archivo RUN que sea un binario ELF requiere ejecutarse por otros medios o renombrarse como BIN si es una aplicación portátil. Los scripts se ejecutan con los permisos del usuario y pueden modificar sus archivos.
+Los paquetes DEB y RPM utilizan los lanzadores incluidos por sus propios paquetes. Las aplicaciones portátiles reciben un icono genérico. Los scripts se ejecutan con los permisos del usuario y pueden modificar sus archivos. Los instaladores RUN binarios sin permiso de ejecución se ejecutan desde una copia temporal.
 
 ## Desarrollo
 

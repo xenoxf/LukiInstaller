@@ -1,0 +1,32 @@
+name: Comprobar LukiInstaller
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Instalar dependencias de compilación
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - run: npm run check
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Generar paquete DEB de prueba
+        run: npm run tauri -- build --debug --bundles deb
+      - name: Comprobar integración de escritorio
+        run: |
+          mkdir -p /tmp/luki-package
+          dpkg-deb -x src-tauri/target/debug/bundle/deb/*.deb /tmp/luki-package
+          grep -R 'application/vnd.debian.binary-package' /tmp/luki-package/usr/share/applications
+          grep -R 'Exec=.*%F' /tmp/luki-package/usr/share/applications
+          test -n "$(find /tmp/luki-package/usr/share/icons -name '*.png' -print -quit)"
