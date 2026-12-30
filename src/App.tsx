@@ -22,7 +22,7 @@ function BoxIcon(props: { size?: number }) {
   </svg>;
 }
 function FolderIcon() {
-  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>;
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>;
 }
 function sizeLabel(bytes: number) {
   if (bytes < 1024) return bytes + " B";
@@ -148,7 +148,7 @@ function App() {
   onMount(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    invoke<string | null>("startup_file").then(path => { if (path && !disposed) openFile(path); }).catch(() => {});
+    invoke<string | null>("startup_file").then(path => { if (path && !disposed) openFile(path); }).catch(() => { });
     getCurrentWebview().onDragDropEvent(event => {
       if (event.payload.type === "enter" || event.payload.type === "over") setDragging(true);
       if (event.payload.type === "leave") setDragging(false);
@@ -156,7 +156,7 @@ function App() {
         setDragging(false);
         if (event.payload.paths[0]) openFile(event.payload.paths[0]);
       }
-    }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(() => {});
+    }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(() => { });
     onCleanup(() => { disposed = true; unlisten?.(); });
   });
 
@@ -170,18 +170,14 @@ function App() {
     <section class="content">
       <Show when={pkg()} fallback={
         <div class="empty">
-          <div class="hero-icon"><BoxIcon size={64}/></div>
+          <div class="hero-icon"><BoxIcon size={64} /></div>
           <h1>Instalador de aplicaciones</h1>
-          <p>Abre un paquete de Linux o arrástralo aquí para ver sus detalles e instalarlo.</p>
-          <button class="primary" onClick={() => void choose()} disabled={status() === "working" || loading()}>
-            <FolderIcon /> Abrir paquete
-          </button>
-          <p class="formats"><span>DEB</span>·<span>RPM</span>·<span>Flatpak</span>·<span>AppImage</span>·<span>Ejecutables</span>·<span>Scripts</span></p>
+          <p>Abre un paquete de Linux o arrástralo aquí para instalarlo.</p>
         </div>
       }>{item => <>
         <div class="package-header">
           <div class="package-icon">
-            <Show when={item().logo} fallback={<BoxIcon size={42}/>}>
+            <Show when={item().logo} fallback={<BoxIcon size={42} />}>
               <img class="package-logo" src={item().logo ?? ""} alt={`Logo de ${item().name}`} />
             </Show>
           </div>
@@ -227,7 +223,7 @@ function App() {
           <div class="log-panel" classList={{ standalone: status() === "working" }} role="tabpanel" aria-live="polite" aria-label="Salida de la instalación">
             <div class="log-head">
               <Show when={status() === "working"} fallback={<span>{status() === "done" ? "Instalación completada" : "Salida"}</span>}>
-                <span class="spinner"/> <span>Instalando...</span>
+                <span class="spinner" /> <span>Instalando...</span>
               </Show>
             </div>
             <div class="log-scroll" ref={logBox}>
@@ -242,7 +238,7 @@ function App() {
     </section>
     <footer class="footer">
       <div class="status" aria-live="polite">
-        <Show when={status() === "working"}><span class="spinner"/> Procesando</Show>
+        <Show when={status() === "working"}><span class="spinner" /> Procesando</Show>
         <Show when={status() === "done"}><span class="success">✓</span> Completado</Show>
         <Show when={status() === "error"}><span class="failure">●</span> Error</Show>
       </div>

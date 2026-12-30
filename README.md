@@ -2,6 +2,8 @@
 
 Instalador gráfico de paquetes para Linux, desarrollado con Tauri 2, Solid y Rust. Abre un archivo desde la aplicación, arrástralo a la ventana o elige **Abrir con LukiInstaller** en el gestor de archivos después de instalar el paquete DEB de LukiInstaller.
 
+![LukiInstaller el mejor de su categoria](./assets/image.png)
+
 ## Formatos
 
 | Formato | Operación | Requisitos |
