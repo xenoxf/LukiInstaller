@@ -2,6 +2,25 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
+    <script>
+      // Apply the system theme and language before first paint (no flash).
+      // Deliberately ES5-safe for older WebKitGTK releases.
+      (function () {
+        try {
+          var root = document.documentElement;
+          var dark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          root.setAttribute("data-theme", dark ? "dark" : "light");
+          var langs = navigator.languages && navigator.languages.length
+            ? navigator.languages
+            : [navigator.language || navigator.userLanguage || ""];
+          if (langs[0]) root.setAttribute("lang", String(langs[0]));
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#e5e9e2" />
     <link rel="icon" type="image/svg+xml" href="/lukiinstaller.svg" />

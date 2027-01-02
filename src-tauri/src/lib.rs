@@ -1,4 +1,6 @@
+mod i18n;
 mod installer;
+mod theme;
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,6 +51,18 @@ async fn package_contents(path: String) -> Result<String, String> {
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+fn get_system_locale() -> i18n::LocaleInfo {
+    i18n::locale_info()
+}
+
+#[tauri::command]
+async fn get_system_theme() -> String {
+    tauri::async_runtime::spawn_blocking(|| theme::detect().unwrap_or("unknown").to_string())
+        .await
+        .unwrap_or_else(|_| "unknown".to_string())
+}
+
 struct InstallGuard;
 impl Drop for InstallGuard {
     fn drop(&mut self) {
@@ -62,7 +76,7 @@ async fn install_file(app: AppHandle, path: String) -> Result<InstallResult, Str
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
-        return Err("Ya hay una operación en curso.".into());
+        return Err(i18n::tr("error.busy"));
     }
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = InstallGuard;
@@ -73,7 +87,7 @@ async fn install_file(app: AppHandle, path: String) -> Result<InstallResult, Str
         let _ = app.emit(
             INSTALL_EVENT,
             InstallLine {
-                line: format!("Iniciando instalación de {file_name}..."),
+                line: i18n::trf("install.starting", &[("file", &file_name)]),
                 stream: "system".into(),
             },
         );
@@ -93,14 +107,27 @@ async fn install_file(app: AppHandle, path: String) -> Result<InstallResult, Str
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             startup_file,
             choose_file,
             inspect_file,
             package_contents,
-            install_file
+            install_file,
+            get_system_locale,
+            get_system_theme
         ])
-        .run(tauri::generate_context!())
+        .setup(|app| {
+            // Best-effort live system theme events; never blocks startup.
+            theme::start_watcher(app.handle().clone());
+            Ok(())
+        })
+        .build(tauri::generate_context!())
         .expect("No se pudo iniciar LukiInstaller");
+
+    app.run(|_app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            theme::stop_watcher();
+        }
+    });
 }

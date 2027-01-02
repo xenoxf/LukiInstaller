@@ -1,3 +1,4 @@
+use crate::i18n;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::hash_map::DefaultHasher,
@@ -78,11 +79,12 @@ fn executable(name: &str) -> bool {
 }
 
 fn validate(path: &str) -> Result<(PathBuf, Kind), String> {
-    let p = fs::canonicalize(path).map_err(|e| format!("No se pudo abrir el archivo: {e}"))?;
+    let p = fs::canonicalize(path)
+        .map_err(|e| i18n::trf("error.openFile", &[("error", &e.to_string())]))?;
     if !p.is_file() {
-        return Err("Selecciona un archivo válido.".into());
+        return Err(i18n::tr("error.selectValid"));
     }
-    let kind = classify(&p).ok_or("Formato no compatible.")?;
+    let kind = classify(&p).ok_or_else(|| i18n::tr("error.unsupportedFormat"))?;
     Ok((p, kind))
 }
 
@@ -98,16 +100,16 @@ fn field(command: &str, args: &[&str]) -> Option<String> {
 fn requirement(kind: Kind) -> Option<String> {
     match kind {
         Kind::Deb if !executable("pkexec") || !executable("apt-get") => {
-            Some("Se necesitan pkexec y apt-get.".into())
+            Some(i18n::tr("requirement.deb"))
         }
         Kind::Rpm
             if !executable("pkexec")
                 || !(executable("dnf") || executable("zypper") || executable("rpm")) =>
         {
-            Some("Se necesitan pkexec y un gestor RPM.".into())
+            Some(i18n::tr("requirement.rpm"))
         }
         Kind::Flatpak | Kind::FlatpakRef if !executable("flatpak") => {
-            Some("Instala Flatpak para continuar.".into())
+            Some(i18n::tr("requirement.flatpak"))
         }
         _ => None,
     }
@@ -442,9 +444,9 @@ impl Archive for DebArchive {
             .arg("--contents")
             .arg(&self.file)
             .output()
-            .map_err(|e| format!("No se pudo leer el paquete: {e}"))?;
+            .map_err(|e| i18n::trf("deb.readError", &[("error", &e.to_string())]))?;
         if !out.status.success() {
-            return Err("No se pudo leer el contenido del paquete DEB.".into());
+            return Err(i18n::tr("deb.contentsError"));
         }
         let text = String::from_utf8_lossy(&out.stdout);
         Ok(text.lines().filter_map(parse_dpkg_line).collect())
@@ -457,9 +459,9 @@ impl Archive for DebArchive {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| format!("No se pudo extraer el archivo: {e}"))?;
+            .map_err(|e| i18n::trf("error.extractFile", &[("error", &e.to_string())]))?;
         let Some(stdout) = producer.stdout.take() else {
-            return Err("No se pudo leer el flujo del paquete.".into());
+            return Err(i18n::tr("deb.streamError"));
         };
         let out = Command::new("tar")
             .args(["-xOf", "-", &format!("./{member}")])
@@ -467,12 +469,12 @@ impl Archive for DebArchive {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .output()
-            .map_err(|e| format!("No se pudo extraer el archivo: {e}"))?;
+            .map_err(|e| i18n::trf("error.extractFile", &[("error", &e.to_string())]))?;
         let _ = producer.wait();
         if out.status.success() {
             Ok(out.stdout)
         } else {
-            Err(format!("No se pudo extraer {member} del paquete."))
+            Err(i18n::trf("deb.extractMember", &[("member", member)]))
         }
     }
 }
@@ -488,7 +490,7 @@ fn cpio_read(file: &Path, member: &str) -> Result<Vec<u8>, String> {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| format!("No se pudo extraer el paquete RPM: {e}"))?;
+            .map_err(|e| i18n::trf("rpm.extractSpawn", &[("error", &e.to_string())]))?;
         let Some(stdout) = producer.stdout.take() else {
             continue;
         };
@@ -498,13 +500,13 @@ fn cpio_read(file: &Path, member: &str) -> Result<Vec<u8>, String> {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .output()
-            .map_err(|e| format!("No se pudo extraer el archivo: {e}"))?;
+            .map_err(|e| i18n::trf("error.extractFile", &[("error", &e.to_string())]))?;
         let _ = producer.wait();
         if out.status.success() && !out.stdout.is_empty() {
             return Ok(out.stdout);
         }
     }
-    Err(format!("No se pudo extraer {member} del paquete RPM."))
+    Err(i18n::trf("rpm.extractMember", &[("member", member)]))
 }
 
 impl Archive for RpmArchive {
@@ -513,9 +515,9 @@ impl Archive for RpmArchive {
             .args(["-qpl", "--"])
             .arg(&self.file)
             .output()
-            .map_err(|e| format!("No se pudo leer el paquete RPM: {e}"))?;
+            .map_err(|e| i18n::trf("rpm.readError", &[("error", &e.to_string())]))?;
         if !out.status.success() {
-            return Err("No se pudo leer el contenido del paquete RPM.".into());
+            return Err(i18n::tr("rpm.contentsError"));
         }
         let text = String::from_utf8_lossy(&out.stdout);
         Ok(text
@@ -603,9 +605,9 @@ impl Archive for SquashfsArchive {
             .args(["-o", &self.offset.to_string(), "-ll"])
             .arg(&self.file)
             .output()
-            .map_err(|e| format!("No se pudo leer la imagen: {e}"))?;
+            .map_err(|e| i18n::trf("appimage.readImage", &[("error", &e.to_string())]))?;
         if !out.status.success() {
-            return Err("No se pudo leer el contenido de la AppImage.".into());
+            return Err(i18n::tr("appimage.contentsError"));
         }
         let text = String::from_utf8_lossy(&out.stdout);
         Ok(text.lines().filter_map(parse_squashfs_line).collect())
@@ -617,11 +619,11 @@ impl Archive for SquashfsArchive {
             .arg(&self.file)
             .arg(member)
             .output()
-            .map_err(|e| format!("No se pudo extraer el archivo: {e}"))?;
+            .map_err(|e| i18n::trf("error.extractFile", &[("error", &e.to_string())]))?;
         if out.status.success() {
             Ok(out.stdout)
         } else {
-            Err(format!("No se pudo extraer {member} de la imagen."))
+            Err(i18n::trf("appimage.extractMember", &[("member", member)]))
         }
     }
 }
@@ -1039,8 +1041,15 @@ pub fn inspect(path: &str) -> Result<Package, String> {
         Kind::Flatpak => ("Flatpak", None, None, None, "install"),
         Kind::FlatpakRef => ("Flatpak Ref", None, None, None, "install"),
         Kind::AppImage => ("AppImage", None, None, None, "install"),
-        Kind::Portable => ("Ejecutable", None, None, None, "install"),
-        Kind::Script => ("Script", None, None, None, "run"),
+        Kind::Portable => ("portable", None, None, None, "install"),
+        Kind::Script => ("script", None, None, None, "run"),
+    };
+
+    // `format` is a display label: localise the two non-brand categories.
+    let format = match kind {
+        Kind::Portable => i18n::tr("format.portable"),
+        Kind::Script => i18n::tr("format.script"),
+        _ => format.to_string(),
     };
 
     let mut ref_data = FlatpakRef::default();
@@ -1096,7 +1105,7 @@ pub fn inspect(path: &str) -> Result<Package, String> {
         path: s,
         filename,
         name: name.unwrap_or(fallback),
-        format: format.into(),
+        format,
         version,
         description,
         size: fs::metadata(p).map_err(|e| e.to_string())?.len(),
@@ -1109,16 +1118,16 @@ pub fn inspect(path: &str) -> Result<Package, String> {
 
 pub fn choose_file() -> Result<Option<String>, String> {
     let file = rfd::FileDialog::new()
-        .set_title("Seleccionar paquete para LukiInstaller")
+        .set_title(i18n::tr("dialog.title"))
         .add_filter(
-            "Paquetes y ejecutables",
+            i18n::tr("dialog.filterPackages"),
             &[
                 "deb", "rpm", "flatpak", "flatpakref",
                 "AppImage", "appimage", "bin", "run",
                 "sh", "x86_64", "aarch64",
             ],
         )
-        .add_filter("Todos los archivos", &["*"])
+        .add_filter(i18n::tr("dialog.filterAll"), &["*"])
         .pick_file();
 
     Ok(file.map(|path| path.to_string_lossy().into_owned()))
@@ -1127,20 +1136,21 @@ pub fn choose_file() -> Result<Option<String>, String> {
 fn run_capture(mut command: Command) -> Result<String, String> {
     let out = command
         .output()
-        .map_err(|e| format!("No se pudo iniciar la operación: {e}"))?;
+        .map_err(|e| i18n::trf("op.startFailed", &[("error", &e.to_string())]))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     let output = format!("{stdout}\n{stderr}").trim().to_string();
     if out.status.success() {
         Ok(if output.is_empty() {
-            "Operación completada.".into()
+            i18n::tr("op.completed")
         } else {
             output
         })
     } else {
+        let code = format!("{:?}", out.status.code());
         Err(format!(
-            "La operación terminó con código {:?}.\n{}",
-            out.status.code(),
+            "{}\n{}",
+            i18n::trf("op.exitCodeHeader", &[("code", &code)]),
             output
         ))
     }
@@ -1187,7 +1197,7 @@ fn run_streaming(
         .stdin(Stdio::null());
     let mut child = command
         .spawn()
-        .map_err(|e| format!("No se pudo iniciar la operación: {e}"))?;
+        .map_err(|e| i18n::trf("op.startFailed", &[("error", &e.to_string())]))?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let (tx, rx) = mpsc::channel::<(String, bool)>();
@@ -1216,13 +1226,14 @@ fn run_streaming(
     }
     let status = child
         .wait()
-        .map_err(|e| format!("No se pudo esperar al proceso: {e}"))?;
+        .map_err(|e| i18n::trf("op.waitFailed", &[("error", &e.to_string())]))?;
     if status.success() {
         Ok(output)
     } else {
+        let code = format!("{:?}", status.code());
         Err(format!(
-            "La operación terminó con código {:?}.\n{}",
-            status.code(),
+            "{}\n{}",
+            i18n::trf("op.exitCodeHeader", &[("code", &code)]),
             output
         ))
     }
@@ -1245,7 +1256,7 @@ fn privileged_env(program: &str, args: &[&str], vars: &[(&str, &str)]) -> Comman
 }
 
 fn install_portable(path: &Path) -> Result<String, String> {
-    let home = env::var_os("HOME").ok_or("No se encontró el directorio personal.")?;
+    let home = env::var_os("HOME").ok_or_else(|| i18n::tr("portable.noHome"))?;
     let data = env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
@@ -1256,7 +1267,7 @@ fn install_portable(path: &Path) -> Result<String, String> {
 fn install_portable_at(path: &Path, home: &Path, data: &Path) -> Result<String, String> {
     let filename = path
         .file_name()
-        .ok_or("Nombre de archivo inválido.")?
+        .ok_or_else(|| i18n::tr("portable.invalidName"))?
         .to_string_lossy()
         .into_owned();
     let stem = path
@@ -1277,7 +1288,7 @@ fn install_portable_at(path: &Path, home: &Path, data: &Path) -> Result<String, 
     fs::copy(path, &temp)
         .and_then(|_| fs::set_permissions(&temp, fs::Permissions::from_mode(0o755)))
         .and_then(|_| fs::rename(&temp, &dest))
-        .map_err(|e| format!("No se pudo copiar el ejecutable: {e}"))?;
+        .map_err(|e| i18n::trf("portable.copyFailed", &[("error", &e.to_string())]))?;
 
     let is_appimage = path
         .extension()
@@ -1294,7 +1305,7 @@ fn install_portable_at(path: &Path, home: &Path, data: &Path) -> Result<String, 
         Some(image) => {
             let icon_path = dir.join(format!("icon.{}", image.ext));
             fs::write(&icon_path, &image.bytes)
-                .map_err(|e| format!("No se pudo guardar el icono: {e}"))?;
+                .map_err(|e| i18n::trf("portable.iconFailed", &[("error", &e.to_string())]))?;
             icon_path.to_string_lossy().into_owned()
         }
         None => "application-x-executable".to_string(),
@@ -1306,13 +1317,17 @@ fn install_portable_at(path: &Path, home: &Path, data: &Path) -> Result<String, 
         .unwrap_or_else(|| stem.clone());
     let entry = render_desktop_entry(desktop.as_ref(), &name, &dest, &icon_field);
     fs::write(apps.join(format!("{id}.desktop")), entry)
-        .map_err(|e| format!("No se pudo crear el lanzador: {e}"))?;
+        .map_err(|e| i18n::trf("portable.launcherFailed", &[("error", &e.to_string())]))?;
     if executable("update-desktop-database") {
         let _ = Command::new("update-desktop-database").arg(&apps).output();
     }
     Ok(format!(
-        "Aplicación instalada en {}\nLanzador creado en el gestor de aplicaciones.",
-        dest.display()
+        "{}\n{}",
+        i18n::trf(
+            "portable.successInstalled",
+            &[("path", &dest.display().to_string())]
+        ),
+        i18n::tr("portable.successLauncher")
     ))
 }
 
@@ -1329,14 +1344,15 @@ pub fn contents(path: &str) -> Result<String, String> {
             cmd.args(["-qpl", "--"]);
             cmd
         }
-        _ => return Err("Este formato no ofrece una lista de archivos.".into()),
+        _ => return Err(i18n::tr("contents.unsupported")),
     };
     cmd.arg(p);
     let output = run_capture(cmd)?;
     let mut lines = output.lines();
     let mut result = lines.by_ref().take(10_000).collect::<Vec<_>>().join("\n");
     if lines.next().is_some() {
-        result.push_str("\nLa lista se ha limitado a 10 000 líneas.");
+        result.push('\n');
+        result.push_str(&i18n::tr("contents.truncated"));
     }
     Ok(result)
 }
@@ -1373,7 +1389,7 @@ fn run_script(path: &Path, on_line: &mut dyn FnMut(&str, bool)) -> Result<String
     let result = (|| {
         fs::copy(path, &copy)
             .and_then(|_| fs::set_permissions(&copy, fs::Permissions::from_mode(0o700)))
-            .map_err(|e| format!("No se pudo preparar el instalador: {e}"))?;
+            .map_err(|e| i18n::trf("script.prepareFailed", &[("error", &e.to_string())]))?;
         run_streaming(Command::new(&copy), on_line)
     })();
     let _ = fs::remove_dir_all(&dir);
@@ -1387,7 +1403,7 @@ pub fn install(path: &str, on_line: &mut dyn FnMut(&str, bool)) -> Result<String
     }
     let s = p
         .to_str()
-        .ok_or("La ruta contiene caracteres no compatibles.")?;
+        .ok_or_else(|| i18n::tr("install.badPath"))?;
     match kind {
         Kind::Deb => {
             let mut cmd = privileged_env(

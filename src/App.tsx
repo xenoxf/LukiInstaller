@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import "./App.css";
 import { exit } from "@tauri-apps/api/app";
+import { getLocaleTag, t } from "./i18n";
 
 type Package = {
   path: string; filename: string; name: string; format: string;
@@ -16,10 +17,10 @@ type Tab = "details" | "contents" | "output";
 type LogLine = { line: string; stream: "stdout" | "stderr" | "system" };
 
 function BoxIcon(props: { size?: number }) {
-  return <svg width={props.size ?? 48} height={props.size ?? 48} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-    <path d="M24 4 43 14v20L24 44 5 34V14L24 4Z" fill="#72b88d" stroke="#397c53" stroke-width="2" stroke-linejoin="round" />
-    <path d="m5 14 19 11 19-11M24 25v19M15 9l19 11v8" stroke="#397c53" stroke-width="2" stroke-linejoin="round" />
-    <path d="m10 29 8 4" stroke="#e2f4e6" stroke-width="2" stroke-linecap="round" />
+  return <svg class="box-logo" width={props.size ?? 48} height={props.size ?? 48} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+    <path class="box-body" d="M24 4 43 14v20L24 44 5 34V14L24 4Z" stroke-width="2" stroke-linejoin="round" />
+    <path class="box-lines" d="m5 14 19 11 19-11M24 25v19M15 9l19 11v8" stroke-width="2" stroke-linejoin="round" />
+    <path class="box-shine" d="m10 29 8 4" stroke-width="2" stroke-linecap="round" />
   </svg>;
 }
 function FolderIcon() {
@@ -30,7 +31,7 @@ function sizeLabel(bytes: number) {
   const units = ["KB", "MB", "GB", "TB"];
   let n = bytes / 1024, i = 0;
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
-  return n.toLocaleString("es", { maximumFractionDigits: 1 }) + " " + units[i];
+  return n.toLocaleString(getLocaleTag(), { maximumFractionDigits: 1 }) + " " + units[i];
 }
 
 function App() {
@@ -107,7 +108,7 @@ function App() {
       });
       const result = await invoke<{ output: string }>("install_file", { path: item.path });
       setStatus("done");
-      setLogLines(lines => [...lines, { line: "Operación completada correctamente.", stream: "system" }]);
+      setLogLines(lines => [...lines, { line: t("install.successLine"), stream: "system" }]);
       setMessage(result.output);
     } catch (e) {
       const text = String(e);
@@ -144,15 +145,6 @@ function App() {
     }
   }
 
-  function reset() {
-    if (status() === "working") return;
-    request++;
-    setPkg(undefined);
-    setStatus("idle");
-    setConfirmRun(false);
-    resetOutput();
-  }
-
   onMount(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -172,21 +164,21 @@ function App() {
     <header class="toolbar">
       <div class="brand"><BoxIcon size={20} /><span>LukiInstaller</span></div>
       <button class="open" onClick={() => void choose()} disabled={status() === "working" || loading()}>
-        <FolderIcon /> Abrir paquete
+        <FolderIcon /> {t("app.openPackage")}
       </button>
     </header>
     <section class="content">
       <Show when={pkg()} fallback={
         <div class="empty">
           <div class="hero-icon"><BoxIcon size={64} /></div>
-          <h1>Instalador de aplicaciones</h1>
-          <p>Abre un paquete de Linux o arrástralo aquí para instalarlo.</p>
+          <h1>{t("empty.title")}</h1>
+          <p>{t("empty.subtitle")}</p>
         </div>
       }>{item => <>
         <div class="package-header">
           <div class="package-icon">
             <Show when={item().logo} fallback={<BoxIcon size={42} />}>
-              <img class="package-logo" src={item().logo ?? ""} alt={`Logo de ${item().name}`} />
+              <img class="package-logo" src={item().logo ?? ""} alt={t("package.logoAlt", { name: item().name })} />
             </Show>
           </div>
           <div class="package-title">
@@ -197,12 +189,12 @@ function App() {
         </div>
         <Show when={status() !== "working"}>
           <div class="tabs" role="tablist">
-            <button role="tab" aria-selected={tab() === "details"} classList={{ active: tab() === "details" }} onClick={() => setTab("details")}>Detalles</button>
+            <button role="tab" aria-selected={tab() === "details"} classList={{ active: tab() === "details" }} onClick={() => setTab("details")}>{t("tab.details")}</button>
             <Show when={item().format === "DEB" || item().format === "RPM"}>
-              <button role="tab" aria-selected={tab() === "contents"} classList={{ active: tab() === "contents" }} onClick={() => void showContents()}>Archivos</button>
+              <button role="tab" aria-selected={tab() === "contents"} classList={{ active: tab() === "contents" }} onClick={() => void showContents()}>{t("tab.files")}</button>
             </Show>
             <Show when={logLines().length > 0}>
-              <button role="tab" aria-selected={tab() === "output"} classList={{ active: tab() === "output" }} onClick={() => setTab("output")}>Salida</button>
+              <button role="tab" aria-selected={tab() === "output"} classList={{ active: tab() === "output" }} onClick={() => setTab("output")}>{t("tab.output")}</button>
             </Show>
           </div>
         </Show>
@@ -210,17 +202,17 @@ function App() {
           <div class="details" role="tabpanel">
             <Show when={item().description}><p class="description">{item().description}</p></Show>
             <dl>
-              <div><dt>Formato</dt><dd>{item().format}</dd></div>
-              <Show when={item().version}><div><dt>Versión</dt><dd>{item().version}</dd></div></Show>
-              <div><dt>Tamaño</dt><dd>{sizeLabel(item().size)}</dd></div>
-              <div><dt>Ubicación</dt><dd class="path">{item().path}</dd></div>
+              <div><dt>{t("field.format")}</dt><dd>{item().format}</dd></div>
+              <Show when={item().version}><div><dt>{t("field.version")}</dt><dd>{item().version}</dd></div></Show>
+              <div><dt>{t("field.size")}</dt><dd>{sizeLabel(item().size)}</dd></div>
+              <div><dt>{t("field.location")}</dt><dd class="path">{item().path}</dd></div>
             </dl>
             <Show when={item().requirement}><p class="notice">{item().requirement}</p></Show>
           </div>
         </Show>
         <Show when={tab() === "contents" && status() !== "working"}>
           <div class="contents" role="tabpanel">
-            <Show when={contentsLoading()}><p class="contents-status">Leyendo el contenido del paquete...</p></Show>
+            <Show when={contentsLoading()}><p class="contents-status">{t("contents.loading")}</p></Show>
             <Show when={!contentsLoading() && contentsError()}><p class="notice">{contentsError()}</p></Show>
             <Show when={!contentsLoading() && !contentsError() && contents() !== undefined}>
               <pre>{contents()}</pre>
@@ -228,10 +220,10 @@ function App() {
           </div>
         </Show>
         <Show when={status() === "working" || tab() === "output"}>
-          <div class="log-panel" classList={{ standalone: status() === "working" }} role="tabpanel" aria-live="polite" aria-label="Salida de la instalación">
+          <div class="log-panel" classList={{ standalone: status() === "working" }} role="tabpanel" aria-live="polite" aria-label={t("output.ariaLabel")}>
             <div class="log-head">
-              <Show when={status() === "working"} fallback={<span>{status() === "done" ? "Instalación completada" : "Salida"}</span>}>
-                <span class="spinner" /> <span>Instalando...</span>
+              <Show when={status() === "working"} fallback={<span>{status() === "done" ? t("output.completed") : t("output.title")}</span>}>
+                <span class="spinner" /> <span>{t("output.installing")}</span>
               </Show>
             </div>
             <div class="log-scroll" ref={logBox}>
@@ -246,25 +238,25 @@ function App() {
     </section>
     <footer class="footer">
       <div class="status" aria-live="polite">
-        <Show when={status() === "working"}><span class="spinner" /> Procesando</Show>
-        <Show when={status() === "done"}><span class="success">✓</span> Completado</Show>
-        <Show when={status() === "error"}><span class="failure">●</span> Error</Show>
+        <Show when={status() === "working"}><span class="spinner" /> {t("status.working")}</Show>
+        <Show when={status() === "done"}><span class="success">✓</span> {t("status.done")}</Show>
+        <Show when={status() === "error"}><span class="failure">●</span> {t("status.error")}</Show>
       </div>
       <Show when={pkg()}>{item =>
         <div class="actions">
           <button class="primary" disabled={!item().available || status() === "working" || status() === "done" || loading()}
             onClick={() => item().action === "run" ? setConfirmRun(true) : void install()}>
-            {item().action === "run" ? "Ejecutar script" : "Instalar"}
+            {item().action === "run" ? t("action.runScript") : t("action.install")}
           </button>
-          <button class="secondary" onClick={handleKill} disabled={status() === "working"}>Cancelar</button>
+          <button class="secondary" onClick={handleKill} disabled={status() === "working"}>{t("action.cancel")}</button>
         </div>
       }</Show>
     </footer>
     <Show when={confirmRun()}>
       <div class="overlay"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-        <h2 id="confirm-title">Ejecutar script</h2>
-        <p>Este archivo se ejecutará con tu usuario y puede modificar tus archivos. Continúa solo si confías en su origen.</p>
-        <div class="dialog-actions"><button onClick={() => setConfirmRun(false)}>Cancelar</button><button class="primary" onClick={() => void install()}>Ejecutar</button></div>
+        <h2 id="confirm-title">{t("confirm.title")}</h2>
+        <p>{t("confirm.body")}</p>
+        <div class="dialog-actions"><button onClick={() => setConfirmRun(false)}>{t("action.cancel")}</button><button class="primary" onClick={() => void install()}>{t("confirm.run")}</button></div>
       </section></div>
     </Show>
   </main>;
