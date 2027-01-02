@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import "./App.css";
+import { exit } from "@tauri-apps/api/app";
 
 type Package = {
   path: string; filename: string; name: string; format: string;
@@ -63,6 +64,10 @@ function App() {
     setTab("details");
   }
 
+  const handleKill = async () => {
+    await exit(0);
+  }
+
   async function openFile(path: string) {
     if (status() === "working") return;
     const id = ++request;
@@ -116,6 +121,9 @@ function App() {
     } finally {
       unlisten?.();
       setLoading(false);
+      setTimeout(() => {
+        handleKill();
+      }, 1000)
     }
   }
 
@@ -248,7 +256,7 @@ function App() {
             onClick={() => item().action === "run" ? setConfirmRun(true) : void install()}>
             {item().action === "run" ? "Ejecutar script" : "Instalar"}
           </button>
-          <button class="secondary" onClick={reset} disabled={status() === "working"}>Cerrar</button>
+          <button class="secondary" onClick={handleKill} disabled={status() === "working"}>Cancelar</button>
         </div>
       }</Show>
     </footer>
